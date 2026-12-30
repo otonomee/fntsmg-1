@@ -1,0 +1,50 @@
+name: diag
+on:
+  push:
+    branches: [diag-v011]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.11
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libraqm0
+          python3 -m pip install -q Pillow fonttools==4.67.0
+          python3 -c "from PIL import features; assert features.check('raqm')"
+      - name: toolchain
+        run: |
+          mkdir -p ~/.jieli
+          curl -fL --retry 3 https://pkgman.jieliapp.com/s/linux-toolchain | tar -xJ -C ~/.jieli
+          TC="$(ls -d ~/.jieli/jieli-linux-toolchains-* | sort | tail -1)"
+          ln -sfn "$(basename "$TC")" ~/.jieli/toolchain
+          echo "toolchain: $(basename "$TC")"
+          ls ~/.jieli/toolchain
+      - name: sdk
+        run: |
+          for i in 1 2 3; do
+            git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK && break
+            rm -rf ~/fw-AC79_AIoT_SDK; sleep 15
+          done
+          test -d ~/fw-AC79_AIoT_SDK
+      - name: build
+        run: firmware/build.sh mt
+      - name: sha
+        run: |
+          sha256sum firmware/out/fntsmg-1-8pistas.fwsc
+          ls -la vendor/Felucca/build/ | head -40
+          python3 -m pip show Pillow fonttools | grep -E "Name|Version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: felucca-build
+          path: |
+            vendor/Felucca/build/felucca.dis
+            vendor/Felucca/build/felucca.elf
+            firmware/out/fntsmg-1-8pistas.fwsc
